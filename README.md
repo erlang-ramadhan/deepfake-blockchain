@@ -20,7 +20,7 @@ Dengan pendekatan *Decoupled Dual-Branch* dan *Tiered Verification*, sistem mamp
 7. [Cara Memverifikasi Eksekusi di Ganache UI](#7-cara-memverifikasi-eksekusi-di-ganache-ui)
 8. [Skenario Pengujian & Dataset](#8-skenario-pengujian--dataset)
 9. [Skenario Output & Interpretasi Hasil](#9-skenario-output--interpretasi-hasil)
-10. [Ringkasan Hasil Eksperimen & Ablation Study](#10-ringkasan-hasil-eksperimen--ablation-study)
+10. [Ringkasan Hasil Eksperimen](#10-ringkasan-hasil-eksperimen)
 11. [Batasan Sistem & Relevansi Implementasi Dunia Nyata](#11-batasan-sistem--relevansi-implementasi-dunia-nyata)
 
 ---
@@ -143,7 +143,6 @@ deepfake-blockchain/
 │   └── fake/                          # 100 citra wajah sintesis StyleGAN (tidak didaftarkan)
 ├── hasil_generasi_uji/                # Otomatis dibuat: citra kompresi JPEG (Q=90..30) & paired tampering
 ├── hasil_skor_bab4_facenet.csv        # Ekspor skor mentah eksperimen (Lapis 2 = FaceNet VGGFace2)
-├── hasil_skor_bab4_efficientnet.csv   # Ekspor skor mentah baseline (Lapis 2 = EfficientNet-B0 ImageNet)
 └── README.md                          # Dokumentasi sistem
 ```
 
@@ -179,18 +178,13 @@ deepfake-blockchain/
    pip install facenet-pytorch --no-deps
    ```
 
-### C. Konfigurasi Mode A/B Testing (`uji_coba.py`)
+### C. Konfigurasi Ekstraktor Lapis 2 (`uji_coba.py`)
 
-Di bagian atas `uji_coba.py`, tersedia parameter `FP_BACKBONE` untuk mengganti ekstraktor fitur Lapis 2 tanpa menyentuh Smart Contract maupun model Lapis 3:
+Di bagian atas `uji_coba.py`, parameter `FP_BACKBONE` dikonfigurasi untuk menentukan ekstraktor fitur Lapis 2 tanpa mengubah Smart Contract maupun model Lapis 3:
 
 ```python
-FP_BACKBONE = "facenet"  # Pilihan: "facenet" (Final / VGGFace2) atau "efficientnet" (Baseline / ImageNet)
+FP_BACKBONE = "facenet"  # Konfigurasi utama: FaceNet VGGFace2 (dimensi 512, input 160x160)
 ```
-
-| Nilai `FP_BACKBONE` | Dimensi Fitur (`FP_DIM`) | Transformasi Lapis 2 (`preprocess_fp`) | File Ekspor CSV |
-| :--- | :--- | :--- | :--- |
-| `"facenet"` *(Rekomendasi)* | `512` | Resize `160×160`, Normalisasi `[-1, 1]` | `hasil_skor_bab4_facenet.csv` |
-| `"efficientnet"` *(Baseline)* | `1280` | Resize `224×224`, Normalisasi ImageNet | `hasil_skor_bab4_efficientnet.csv` |
 
 *(Transformasi Lapis 3 `preprocess_det` selalu terkunci pada `224×224` normalisasi ImageNet agar performa `.pth` tetap konsisten.)*
 
@@ -207,7 +201,7 @@ FP_BACKBONE = "facenet"  # Pilihan: "facenet" (Final / VGGFace2) atau "efficient
    * Mendaftarkan 100 citra asli ke kedua kontrak sekaligus mencatat pemakaian *gas* dan latensi.
    * Membuat citra uji kompresi (`Q=90, 70, 50, 30`) dan 100 citra *paired tampering* (`cv2.seamlessClone`) di `hasil_generasi_uji/`.
    * Mengkalibrasi ambang batas $\tau$ optimal (EER) dan menjalankan Uji 1 hingga Uji 4.
-   * Mencetak ringkasan metrik di terminal dan menyimpan data skor mentah ke `hasil_skor_bab4_<backbone>.csv`.
+   * Mencetak ringkasan metrik di terminal dan menyimpan data skor mentah ke `hasil_skor_bab4_facenet.csv`.
 
 ---
 
@@ -255,29 +249,19 @@ Apabila suatu foto terdaftar mengalami *face-swap* halus lalu ditolak oleh Lapis
 * **Foto asing tak terdaftar:** nilai `best_sim` umumnya sangat rendah (~50%–65%) tanpa kemiripan parsial yang menonjol.
 * **Foto terdaftar yang dimanipulasi / dikompresi ekstrem:** nilai `best_sim` cenderung berada di zona abu-abu tepat di bawah ambang batas $\tau$, sehingga kandidat arsip `candidate_sha` dapat diaudit secara manual.
 
-### B. Keluaran File CSV (`hasil_skor_bab4_<backbone>.csv`)
-Skrip mengekspor seluruh skor mentah per sampel uji (kategori uji, skor *Hamming Similarity*, probabilitas *deepfake* Lapis 3, dan status keputusan akhir) ke berkas CSV agar dapat langsung diolah untuk plot kurva ROC, distribusi histogram skor SimHash, dan *ablation study* pada laporan penelitian.
+### B. Keluaran File CSV (`hasil_skor_bab4_facenet.csv`)
+Skrip mengekspor seluruh skor mentah per sampel uji (kategori uji, skor *Hamming Similarity*, probabilitas *deepfake* Lapis 3, dan status keputusan akhir) ke berkas CSV agar dapat langsung diolah untuk plot kurva ROC, distribusi histogram skor SimHash, dan visualisasi evaluasi laporan penelitian.
 
 ---
 
-## 10. Ringkasan Hasil Eksperimen & Ablation Study
+## 10. Ringkasan Hasil Eksperimen
 
-### A. Perbandingan Performa Lapis 2: EfficientNet-B0 (ImageNet) vs. FaceNet (VGGFace2)
+### 1. Kalibrasi Ambang Batas Lapis 2 (FaceNet + SimHash 256-bit)
+* **Tau Optimal (EER):** `0,9219 (92,19%)` (minimal 236 dari 256 bit cocok)
+* **Equal Error Rate (EER):** `0,00%`
+* **AUC-ROC Lapis 2:** `1,0000`
 
-| Metrik Evaluasi | Baseline: EfficientNet-B0 (ImageNet) | Final: FaceNet (VGGFace2) | Dampak Perubahan |
-| :--- | :---: | :---: | :--- |
-| **Ambang Batas Optimal ($\tau$ EER)** | `85,55%` | **`92,19%`** | Lebih ketat (minimal 236/256 bit cocok) |
-| **Equal Error Rate (EER) Lapis 2** *(↓ lebih baik)* | `20,46%` | **`0,00%`** | Pemisahan distribusi sempurna tanpa *overlap* |
-| **AUC-ROC Lapis 2** *(↑ lebih baik)* | `0,8999` | **`1,0000`** | Naik `+0,1001` |
-| **Kelolosan Kompresi `JPEG Q=30`** *(↑ lebih baik)* | `45,00%` (Avg `84,82%`) | **`100,00%`** (Avg `96,83%`) | Naik `+55,00%` |
-| **Tamper Rejection Rate (Uji 2)** *(↑ lebih baik)* | `39,00%` (Avg `85,87%`) | **`100,00%`** (Avg `67,69%`) | Naik `+61,00%` (margin pemisah `~29%`) |
-| **False Match Rate / FMR (Uji 3)** *(↓ lebih baik)* | `0,50%` (1/200) | **`0,00%`** (0/200) | Tidak ada kecocokan palsu |
-| **Rata-rata Gas Registrasi (`Optimized`)** | `70.447 gas` | **`70.447 gas`** | Identik (Smart Contract tidak berubah) |
-| **Rata-rata Latensi Lapis 2 (CPU)** | `64,48 ms` | **`97,57 ms`** | *Trade-off* `+33,09 ms` untuk lonjakan akurasi drastis |
-
-### B. Rincian Lengkap Hasil Konfigurasi Final (FaceNet VGGFace2 + EfficientNet-B0 Fine-Tuned)
-
-#### 1. Uji 1 — Ketahanan Kompresi JPEG (100 Citra Terdaftar)
+### 2. Uji 1 — Ketahanan Kompresi JPEG (100 Citra Terdaftar)
 * **File Utuh Lolos Lapis 1 (SHA-256):** `100/100 (100,0%)`
 
 | Level Kompresi | Avg Hamming Similarity | Lolos Lapis 1 (SHA-256) | Lolos Lapis 2 (SimHash) | False Positive AI Murni (Lapis 3) |
@@ -289,18 +273,18 @@ Skrip mengekspor seluruh skor mentah per sampel uji (kategori uji, skor *Hamming
 
 > **Analisis:** Lapis 2 berbasis FaceNet menyelamatkan **100%** foto asli di seluruh tingkat kompresi (termasuk `Q=30` yang ekstrem), mencegah kegagalan total SHA-256 sekaligus mencegah **61%–71%** kesalahan tuduhan *deepfake* oleh detektor AI murni.
 
-#### 2. Uji 2 — Kepekaan Manipulasi Berpasangan (`cv2.seamlessClone`)
-* **Rata-rata Hamming Similarity:** `67,69%` (anjlok jauh di bawah $\tau = 92{,}19\%$).
+### 3. Uji 2 — Kepekaan Manipulasi Berpasangan (`cv2.seamlessClone`)
+* **Rata-rata Hamming Similarity:** `67,69%` (anjlok jauh di bawah $\tau = 92{,}19\%$, membentuk margin pemisah hampir `29%` terhadap `JPEG Q=30`).
 * **Ditolak Lapis 2 (*Tamper Rejection Rate*):** **`100/100 (100,00%)`**.
 * **Terdeteksi Deepfake di Lapis 3:** `8/100 (8,00%)`.
 
 > **Analisis:** Angka `8%` pada Lapis 3 secara jujur menunjukkan keterbatasan generalisasi detektor yang dilatih pada sintesis wajah utuh (StyleGAN) terhadap *localized Poisson face-swap*. Temuan ini justru menegaskan peran krusial Lapis 2 (*Blockchain Provenance*): karena **100%** foto manipulasi ditolak di Lapis 2, tidak ada satu pun foto editan yang berhasil lolos menyandang status terverifikasi asli.
 
-#### 3. Uji 3 — Skrining Media Tak Terdaftar (100 Real Baru + 100 StyleGAN Fake)
+### 4. Uji 3 — Skrining Media Tak Terdaftar (100 Real Baru + 100 StyleGAN Fake)
 * **False Match Rate (FMR) Lapis 2:** `0/200 (0,00%)`
 * **Accuracy Lapis 3:** `99,00%` | **Precision:** `98,04%` | **Recall:** `100,00%` | **F1-Score:** `99,01%` | **AUC-ROC:** `0,9994`
 
-#### 4. Uji 4 — Efisiensi Gas On-Chain & Latensi (CPU)
+### 5. Uji 4 — Efisiensi Gas On-Chain & Latensi (CPU)
 * **Deploy Gas (`Optimized` vs. `Naive`):** `360.172 gas` vs. `522.082 gas`
 * **Rata-rata Register Gas (`Optimized` vs. `Naive`):** `70.447 gas` vs. `298.706 gas` (**Penghematan `76,42%`**)
 * **Rata-rata Latensi Registrasi:** `131,89 ms`
