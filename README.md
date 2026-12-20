@@ -81,35 +81,12 @@ File `MediaProvenance.sol` mengimplementasikan dua kontrak untuk membuktikan dam
 
 ### Diagram Alur Registrasi & Verifikasi Berjenjang
 
-```mermaid
-flowchart TD
-    %% FASE REGISTRASI
-    subgraph REG [Fase A: Registrasi Media Asli]
-        R1[Input Foto Asli] --> R2[Hitung SHA-256 - 32 byte]
-        R1 --> R3[Cabang AI 1: FaceNet Frozen + SimHash - 32 byte]
-        R2 --> R4[Kirim Transaksi registerMedia ke Smart Contract]
-        R3 --> R4
-        R4 --> R5[(Simpan On-Chain: Creator, Timestamp, SHA-256, SimHash)]
-        R5 --> R6[Pancarkan Event MediaRegistered]
-        R6 -.-> IDX[(Sinkronisasi Off-Chain Index via eth_getLogs)]
-    end
+#### 1. Alur Registrasi Media (Fase A)
+![Alur Registrasi Media](assets/alur_pendaftaran_media.png)
 
-    %% FASE VERIFIKASI
-    subgraph VER [Fase B: Verifikasi Berjenjang 3-Lapis]
-        V1[Input Foto Uji] --> V2[Lapis 1: Hitung SHA-256 & Cek verifyBySha256 On-Chain]
-        V2 -->|Cocok 100%| O1([L1_ASLI_UTUH\nTerverifikasi Asli On-Chain])
-        V2 -->|Tidak Cocok| V3[Lapis 2: Ekstrak SimHash 256-bit via FaceNet Frozen]
-        V3 --> V4[Cari Kandidat Termirip di Off-Chain Index]
-        IDX -.-> V4
-        V4 --> V5{Hamming Similarity >= Tau?}
-        V5 -->|Ya| V6[Validasi Ulang candidate_sha via verifyBySha256 On-Chain]
-        V6 -->|Sah On-Chain| O2([L2_ASLI_TERKOMPRESI\nTerverifikasi Asli On-Chain])
-        V5 -->|Tidak| V7[Lapis 3: Inferensi Cabang AI 2 EfficientNet-B0 Fine-Tuned]
-        V7 --> V8{fake_prob >= 0.5?}
-        V8 -->|Ya| O3([L3_TERINDIKASI_DEEPFAKE\nTak Terdaftar & Artefak Palsu])
-        V8 -->|Tidak| O4([L3_TAK_TERDAFTAR_REAL\nBukan Deepfake, Tidak Terdaftar])
-    end
-```
+#### 2. Alur Verifikasi Berjenjang 3-Lapis (Fase B)
+![Alur Verifikasi Berjenjang 3-Lapis](assets/alur_verifikasi.png)
+
 
 ### Penjelasan Langkah Demi Langkah
 
