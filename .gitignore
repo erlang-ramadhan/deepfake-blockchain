@@ -1,0 +1,8 @@
+# Folder dan file hasil pengujian
+hasil_generasi_uji/
+hasil_skor_bab4*
+
+# Python virtual environment dan cache
+venv/
+__pycache__/
+*.py[cod]
